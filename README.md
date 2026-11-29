@@ -323,6 +323,7 @@ Current board discovery supports up to two endpoints with distinct left/right ch
 | `-cirrusoff`   | Disable attachment while isolating a boot or driver problem                                                                |
 | `-cirrusdbg`   | Enable routine driver logs in a Release build; Debug already enables them                                                  |
 | `-cirrusro`    | Inspect hardware without amplifier register writes, platform reset or normal initialization; playback stays disabled       |
+| `-cirrusgpiodiag` | Experimental read-only AMD GPIO diagnostics for ASUS 1043:1B13 / CSC3556. Requires `-cirrusro`; reads GPIO 32 and 104 without reset, register writes or amplifier initialization. |
 | `-cirrusnodsp` | Test the direct DAC path during controlled bring-up (CS35L41 only); skips DSP firmware and removes DSP acoustic protection |
 
 For a diagnostic capture, start with `-cirrusdbg`. Use `-cirrusdbg -cirrusro` when the board has not been validated. Remove diagnostic arguments after testing.
