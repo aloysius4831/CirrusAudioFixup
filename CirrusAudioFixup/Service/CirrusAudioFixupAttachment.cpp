@@ -1,5 +1,7 @@
 #include "Service/CirrusAudioFixupSupport.hpp"
 
+#define CIRRUS_GA403_GPIO_DIAG_PRODUCTION 1
+
 bool CirrusAudioFixup::registerAmplifierDrivers() { return cirrus::devices::registerDrivers(mDriverRegistry); }
 
 cirrus::transport::I2CController* CirrusAudioFixup::createI2CController() {
@@ -270,7 +272,7 @@ bool CirrusAudioFixup::resumeI2CCommunication() {
 
 bool CirrusAudioFixup::performPlatformHardwareReset() {
 
-#if defined(KERNEL)
+#if defined(KERNEL) && defined(CIRRUS_GA403_GPIO_DIAG_PRODUCTION)
     // GA403UU diagnostic snapshot: MMIO reads only.
     // Preserve all existing read-only and reset policies.
     if (bootArgEnabled("-cirrusro") &&
