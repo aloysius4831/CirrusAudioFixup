@@ -269,6 +269,134 @@ bool CirrusAudioFixup::resumeI2CCommunication() {
 }
 
 bool CirrusAudioFixup::performPlatformHardwareReset() {
+
+#if defined(KERNEL)
+    // GA403UU diagnostic snapshot: MMIO reads only.
+    // Preserve all existing read-only and reset policies.
+    if (bootArgEnabled("-cirrusro") &&
+        bootArgEnabled("-cirrusgpiodiag") &&
+        mPlatformAuthorized &&
+        mPlatformSubsystemId == 0x10431b13 &&
+        mPlatformProfile &&
+        mPlatformProfile->acpiHid &&
+        !strcmp(mPlatformProfile->acpiHid, "CSC3556")) {
+
+        setProperty("Cirrus_GA403_GPIO_Diagnostic", "BEGIN");
+
+        auto* acpi = mProvider ?
+            cirrus::support::acpiDeviceCast(
+                mProvider->getProperty("acpi-device")) : nullptr;
+
+        cirrus::transport::ACPIGPIOResource resetGPIO{};
+        cirrus::transport::ACPIGPIOResource speakerGPIO{};
+
+        auto* resetProvider =
+            cirrus::transport::resolveACPIGPIOProvider(
+                acpi, 0, 0, resetGPIO, true);
+
+        auto* speakerProvider =
+            cirrus::transport::resolveACPIGPIOProvider(
+                acpi, 1, 0, speakerGPIO);
+
+        if (resetProvider && speakerProvider &&
+            resetProvider == speakerProvider &&
+            resetGPIO.pin == 32 &&
+            speakerGPIO.pin == 104) {
+
+            char hid[16]{};
+
+            cirrus::transport::extractGPIOProviderHID(
+                resetProvider, hid, sizeof(hid));
+
+            if (!strcmp(hid, "AMDI0030") &&
+                cirrus::transport::gpioControllerPowered(
+                    resetProvider)) {
+
+                auto* map =
+                    resetProvider->mapDeviceMemoryWithIndex(0);
+
+                if (map && map->getVirtualAddress() &&
+                    !(map->getVirtualAddress() & 3) &&
+                    cirrus::transport::amd::validGPIOOffset(
+                        map->getLength(), 32) &&
+                    cirrus::transport::amd::validGPIOOffset(
+                        map->getLength(), 104)) {
+
+                    const volatile uint32_t* regs =
+                        reinterpret_cast<const volatile uint32_t*>(
+                            map->getVirtualAddress());
+
+                    OSSynchronizeIO();
+
+                    const uint32_t reset = regs[32];
+                    const uint32_t speaker = regs[104];
+
+                    OSSynchronizeIO();
+
+                    if (reset != UINT32_MAX &&
+                        speaker != UINT32_MAX) {
+
+                        setProperty(
+                            "Cirrus_GA403_Reset_RAW",
+                            uint64_t(reset), 32);
+
+                        setProperty(
+                            "Cirrus_GA403_Reset_Input",
+                            uint64_t((reset >> 16) & 1U), 32);
+
+                        setProperty(
+                            "Cirrus_GA403_Reset_Output",
+                            uint64_t((reset >> 22) & 1U), 32);
+
+                        setProperty(
+                            "Cirrus_GA403_Reset_OutputEnable",
+                            uint64_t((reset >> 23) & 1U), 32);
+
+                        setProperty(
+                            "Cirrus_GA403_Speaker_RAW",
+                            uint64_t(speaker), 32);
+
+                        setProperty(
+                            "Cirrus_GA403_Speaker_Input",
+                            uint64_t((speaker >> 16) & 1U), 32);
+
+                        setProperty(
+                            "Cirrus_GA403_Speaker_OutputEnable",
+                            uint64_t((speaker >> 23) & 1U), 32);
+
+                        setProperty(
+                            "Cirrus_GA403_GPIO_Diagnostic",
+                            "READ_ONLY_COMPLETE");
+                    } else {
+                        setProperty(
+                            "Cirrus_GA403_GPIO_Diagnostic",
+                            "REGISTER_UNAVAILABLE");
+                    }
+                } else {
+                    setProperty(
+                        "Cirrus_GA403_GPIO_Diagnostic",
+                        "MMIO_UNAVAILABLE");
+                }
+
+                OSSafeReleaseNULL(map);
+
+            } else {
+                setProperty(
+                    "Cirrus_GA403_GPIO_Diagnostic",
+                    "CONTROLLER_UNAVAILABLE");
+            }
+
+        } else {
+            setProperty(
+                "Cirrus_GA403_GPIO_Diagnostic",
+                "RESOURCE_MISMATCH");
+        }
+
+        OSSafeReleaseNULL(resetProvider);
+        OSSafeReleaseNULL(speakerProvider);
+    }
+#endif
+
     if (bootArgEnabled("-cirrusro") || bootArgStrEquals("-cirrusphase", "probe")) {
         setProperty("Cirrus_Reset_Policy", bootArgEnabled("-cirrusro") ? "SKIPPED_READ_ONLY" : "SKIPPED_PROBE_PHASE");
         return true;
