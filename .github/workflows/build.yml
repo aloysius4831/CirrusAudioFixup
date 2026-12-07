@@ -23,7 +23,7 @@ jobs:
 
   build:
     name: Build and Test
-    runs-on: macos-latest
+    runs-on: macos-26-intel
 
     steps:
       - name: Checkout repository
